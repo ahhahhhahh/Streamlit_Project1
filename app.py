@@ -6,12 +6,50 @@ Struktur proyek:
     db/database.py -> koneksi & operasi MongoDB
     interface.py  -> isi tiap tab (grafik, tabel, form)
     llm.py        -> integrasi Groq (ringkasan & sentimen komentar)
+
+Nama dan NIM diisi manual di bagian "IDENTITAS PEMBUAT" di bawah.
 """
+from html import escape
+
 import streamlit as st
 
+# ============================================================
+# IDENTITAS PEMBUAT  -->  ISI MANUAL DI BAWAH INI
+# ============================================================
+ANGGOTA = [                          # tambah/hapus baris sesuai anggota kelompok (maksimal 3 orang)
+    ("Muhammad Reza Rafael", "672023193"),
+    # ("Nama Anggota 2", "NIM Anggota 2"),
+    # ("Nama Anggota 3", "NIM Anggota 3"),
+]
+MATA_KULIAH = "Kuliah AI"
+DOSEN = "Dr. Suryasatriya Trihandaru, M.Sc.nat"
+INSTANSI = "Magister Sains Data · FSM · Universitas Kristen Satya Wacana"
+TEKS_ANGGOTA = " · ".join(f"{n} ({nim})" for n, nim in ANGGOTA)
+
+# Gaya tampilan (CSS). Warna dipilih agar nyaman di tema terang maupun gelap.
+CSS = """
+<style>
+.banner {background: linear-gradient(135deg, #1f4e79 0%, #2b7a78 100%); color: #ffffff;
+         padding: 1.4rem 1.7rem; border-radius: 16px; margin: 0 0 1.2rem 0;
+         box-shadow: 0 4px 14px rgba(0, 0, 0, .18);}
+.banner-judul {font-size: 2rem; font-weight: 700; line-height: 1.2;}
+.banner-sub {opacity: .92; margin: .35rem 0 .8rem 0;}
+.chip {display: inline-block; background: rgba(255, 255, 255, .18);
+       border: 1px solid rgba(255, 255, 255, .35); padding: .2rem .75rem; border-radius: 999px;
+       margin: 0 .5rem .4rem 0; font-size: .9rem;}
+.banner-kecil {font-size: .8rem; opacity: .8;}
+div[data-testid="stMetric"] {background: rgba(128, 128, 128, .08);
+       border: 1px solid rgba(128, 128, 128, .25); border-radius: 12px; padding: .7rem 1rem;}
+button[data-baseweb="tab"] {font-weight: 600;}
+</style>
+"""
+
 # set_page_config harus menjadi perintah Streamlit pertama
-st.set_page_config(page_title="ML Regresi, Klasifikasi & Clustering",
-                   page_icon="🤖", layout="wide")
+st.set_page_config(
+    page_title="ML Regresi, Klasifikasi & Clustering", page_icon="🤖", layout="wide",
+    menu_items={"About": f"### Tes Akhir Semester · {MATA_KULIAH}\n{INSTANSI}\n\nDosen: {DOSEN}\n\n"
+                         + "\n".join(f"- {n} ({nim})" for n, nim in ANGGOTA)},
+)
 
 from ml import (  # noqa: E402
     SUMBER, FEED_GEMPA, DATASET_SKLEARN, DATASET_UCI, MODEL_REGRESI, MODEL_KLASIFIKASI,
@@ -62,15 +100,27 @@ with st.sidebar:
     tombol = st.button(label_tombol, type="primary", use_container_width=True)
     st.divider()
     st.caption("💡 Tips: coba berbagai kombinasi dataset & model!")
+    st.divider()
+    st.markdown("**👤 Dibuat oleh**")
+    for n, nim in ANGGOTA:
+        st.caption(f"{n} · {nim}")
+    st.caption(f"{MATA_KULIAH} · {INSTANSI}")
 
 # ============================================================
 # HALAMAN UTAMA
 # ============================================================
-st.title("🤖 Regresi, Klasifikasi & Clustering")
-
-st.caption("Aplikasi demo Machine Learning dengan dataset scikit-learn, UCI Repository, dan data gempa real-time")
-
-st.divider()
+st.markdown(CSS, unsafe_allow_html=True)
+chip = "".join(f'<span class="chip">👤 {escape(n)} · {escape(nim)}</span>' for n, nim in ANGGOTA)
+st.markdown(
+    '<div class="banner">'
+    '<div class="banner-judul">🤖 Regresi, Klasifikasi &amp; Clustering</div>'
+    '<div class="banner-sub">Aplikasi demo Machine Learning dengan dataset scikit-learn, '
+    'UCI Repository, dan data gempa real-time</div>'
+    f'<div>{chip}</div>'
+    f'<div class="banner-kecil">{escape(MATA_KULIAH)} · {escape(DOSEN)} · {escape(INSTANSI)}</div>'
+    '</div>',
+    unsafe_allow_html=True,
+)
 
 # Jika tombol ditekan: muat data, latih, simpan hasil ke session_state
 if tombol:
@@ -97,6 +147,26 @@ hasil = st.session_state.get("hasil")
 if hasil is None:
     st.info("👈 Atur parameter di sidebar, lalu klik tombol 🚀 untuk memulai. "
             "Tab 🗄️ Database & Retrain dan 💬 Komentar bisa dipakai kapan saja.")
+    kartu = [
+        ("📈 Regresi", "Memprediksi nilai berupa angka.",
+         "Linear, Ridge, Lasso, Decision Tree, Random Forest, Neural Network"),
+        ("🧩 Klasifikasi", "Memprediksi kategori atau kelas.",
+         "Logistic, KNN, Decision Tree, Random Forest, SVM, Neural Network"),
+        ("🎨 Clustering", "Mengelompokkan data tanpa label.",
+         "K-Means dengan Elbow, Silhouette, dan visualisasi PCA"),
+    ]
+    for kolom, (judul, isi, detail) in zip(st.columns(3), kartu):
+        with kolom, st.container(border=True):
+            st.markdown(f"#### {judul}")
+            st.write(isi)
+            st.caption(detail)
+    with st.expander("📖 Cara memakai aplikasi"):
+        st.markdown(
+            "1. Pilih **jenis tugas** dan **sumber dataset** (sklearn, UCI, atau data gempa real-time) di sidebar.\n"
+            "2. Pilih dataset dan model, lalu klik tombol 🚀.\n"
+            "3. Lihat grafik di tab **Training & Visualisasi** dan angka evaluasi di tab **Evaluation Metrics**.\n"
+            "4. Di tab **Database & Retrain**, tambahkan data Iris ke MongoDB lalu latih ulang model.\n"
+            "5. Di tab **Komentar**, tulis komentar, lalu minta analisis AI.")
 else:
     st.success(f"✅ Selesai diproses dalam {hasil['waktu']:.3f} detik!")
     k1, k2, k3, k4 = st.columns(4)
@@ -135,3 +205,7 @@ with tab3:
 
 with tab4:
     isi_tab4()
+
+
+st.divider()
+st.caption(f"© 2026 · {TEKS_ANGGOTA} · {MATA_KULIAH} · {INSTANSI}")
