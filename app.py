@@ -5,7 +5,8 @@ Struktur proyek:
     ml.py         -> dataset, model, evaluasi, clustering, retrain
     db/database.py -> koneksi & operasi MongoDB
     interface.py  -> isi tiap tab (grafik, tabel, form)
-    llm.py        -> integrasi Groq (ringkasan & sentimen komentar)
+    llm.py        -> integrasi Groq (ringkasan & sentimen komentar, penjelasan hasil)
+    penjelasan.py -> penjelasan hasil model dengan Groq
 
 Nama dan NIM diisi manual di bagian "IDENTITAS PEMBUAT" di bawah.
 """
@@ -56,6 +57,7 @@ from ml import (  # noqa: E402
     muat_data, latih_dan_evaluasi, jalankan_clustering,
 )
 from interface import isi_tab1, isi_tab2, isi_tab3, isi_tab4  # noqa: E402
+from explanatory_forML import bagian_penjelasan_hasil  # noqa: E402
 
 
 # ============================================================
@@ -193,12 +195,14 @@ with tab1:
         st.info("Klik tombol 🚀 di sidebar terlebih dahulu.")
     else:
         isi_tab1(hasil)
+        bagian_penjelasan_hasil(hasil, "tab1")     # penjelasan AI (semua jenis tugas)
 
 with tab2:
     if hasil is None:
         st.info("Klik tombol 🚀 di sidebar terlebih dahulu.")
     else:
         isi_tab2(hasil)
+        bagian_penjelasan_hasil(hasil, "tab2")     # penjelasan AI (semua jenis tugas)
 
 with tab3:
     isi_tab3()
