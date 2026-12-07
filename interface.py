@@ -11,7 +11,7 @@ from sklearn.metrics import confusion_matrix
 # from explanatory_forML import bagian_penjelasan_hasil
 
 from db.database import (
-    NAMA_DB, KOLEKSI_IRIS, KOLEKSI_KOMENTAR, KOLEKSI_EKSPERIMEN, KOLEKSI_CHAT,
+    NAMA_DB, KOLEKSI_IRIS, KOLEKSI_KOMENTAR, KOLEKSI_CHAT,
     simpan_pesan_chat,ambil_riwayat_chat,
     ambil_db, ambil_data, ambil_semua_iris, tambah_dokumen, hapus_dokumen, update_dokumen,
     panduan_koneksi, waktu_wib,
@@ -175,77 +175,6 @@ def isi_tab2(hasil):
         ringkas.insert(0, "Jumlah", df["Cluster"].value_counts().sort_index())
         st.dataframe(ringkas)
 
-def tampilkan_riwayat_eksperimen():
-    st.divider()
-
-    st.markdown("### 📚 Riwayat Eksperimen Machine Learning")
-
-    try:
-        total, dok = ambil_data(KOLEKSI_EKSPERIMEN, batas=100)
-
-        st.metric("Total Eksperimen Tersimpan", total)
-
-        if not dok:
-            st.info("Belum ada riwayat eksperimen.")
-            return
-
-        # Membuat tabel ringkasan
-        data = []
-
-        for d in dok:
-            data.append({
-                "Model": d.get("model", "-"),
-                "Jenis": d.get("jenis", "-"),
-                "Dataset": d.get("dataset", "-"),
-                "Sumber": d.get("sumber", "-"),
-                "Metrik": str(d.get("metrik", {})),
-                "Waktu Training (detik)": round(
-                    d.get("waktu_training", 0), 4
-                ),
-                "Waktu Eksperimen": waktu_wib(
-                    d.get("timestamp")
-                )
-            })
-
-        df = pd.DataFrame(data)
-
-        st.dataframe(
-            df,
-            use_container_width=True,
-            hide_index=True
-        )
-
-        # Detail parameter eksperimen
-        st.markdown("#### 🔍 Detail Eksperimen")
-
-        pilihan = {
-            d["_id"]: (
-                f"{d.get('model', '-')} | "
-                f"{d.get('dataset', '-')} | "
-                f"{waktu_wib(d.get('timestamp'))}"
-            )
-            for d in dok
-        }
-
-        id_pilih = st.selectbox(
-            "Pilih eksperimen untuk melihat parameter:",
-            list(pilihan.keys()),
-            format_func=pilihan.get,
-            key="pilih_riwayat_eksperimen"
-        )
-
-        detail = next(
-            d for d in dok if d["_id"] == id_pilih
-        )
-
-        st.markdown("**Parameter eksperimen:**")
-        st.json(detail.get("parameter", {}))
-
-        st.markdown("**Metrik evaluasi:**")
-        st.json(detail.get("metrik", {}))
-
-    except Exception as e:
-        st.error(f"Gagal membaca riwayat eksperimen: {e}")
 
 def isi_tab3():
     st.subheader("🗄️ MongoDB CRUD & Retrain Model")
@@ -449,7 +378,6 @@ def isi_tab3():
             sns.barplot(x=rt["pentingnya"].values, y=rt["pentingnya"].index, ax=ax)
             ax.set_xlabel("Tingkat Kepentingan")
             tampil(fig)
-    tampilkan_riwayat_eksperimen()
 
 
 IKON_SENTIMEN = {"positif": "😊", "netral": "😐", "negatif": "😠"}
