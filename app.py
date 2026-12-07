@@ -11,10 +11,29 @@ Struktur proyek:
 Nama dan NIM diisi manual di bagian "IDENTITAS PEMBUAT" di bawah.
 """
 from html import escape
-from db.database import (
-    ambil_db,
-    simpan_riwayat_eksperimen
+
+import db.database as database
+
+import streamlit as st
+
+st.write("Lokasi file:", database.__file__)
+
+st.write(
+    "Fungsi ambil_db:",
+    hasattr(database, "ambil_db")
 )
+
+st.write(
+    "Fungsi simpan_riwayat_eksperimen:",
+    hasattr(database, "simpan_riwayat_eksperimen")
+)
+
+st.write(
+    "Daftar fungsi terkait:",
+    [x for x in dir(database) if "riwayat" in x]
+)
+
+st.stop()
 
 import streamlit as st
 
