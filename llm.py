@@ -49,6 +49,17 @@ PROMPT_HASIL = (
     '"saran": ["2-4 langkah berikutnya"]}.'
 )
 
+PROMPT_CHAT = (
+    "Kamu adalah asisten AI untuk aplikasi Machine Learning mahasiswa. "
+    "Jawab dalam bahasa Indonesia yang jelas, ramah, dan mudah dipahami. "
+    "Bantu pengguna memahami Machine Learning, evaluasi model, metrik, "
+    "dan eksperimen. Gunakan konteks percakapan sebelumnya jika relevan. "
+    "Jangan mengarang hasil eksperimen atau angka yang tidak diberikan."
+)
+
+
+
+
 
 def kunci_groq():
     """Mengambil API key dari secrets. Mengembalikan None jika belum diatur."""
@@ -211,3 +222,73 @@ def jelaskan_hasil(ringkasan_json, model):
         "saran": _daftar_teks(data.get("saran"), maks=4),
         "model": model,
     }
+
+def jawab_chat(riwayat):
+    """Mengirim riwayat percakapan ke Groq dan mengembalikan jawaban teks."""
+
+    kunci = kunci_groq()
+    if not kunci:
+        raise RuntimeError("GROQ_API_KEY belum diatur di secrets.")
+
+    model = model_groq()
+
+    # Kirim maksimal 20 pesan terakhir agar konteks tidak terlalu panjang.
+    pesan = [
+        {"role": "system", "content": PROMPT_CHAT}
+    ]
+
+    for item in riwayat[-20:]:
+        if item.get("role") in ("user", "assistant"):
+            pesan.append({
+                "role": item["role"],
+                "content": str(item["content"])
+            })
+
+    def panggil(model_dipakai):
+        return requests.post(
+            URL_GROQ,
+            headers={"Authorization": f"Bearer {kunci}"},
+            json={
+                "model": model_dipakai,
+                "messages": pesan,
+                "temperature": 0.5,
+                "max_tokens": 1500
+            },
+            timeout=45
+        )
+
+    try:
+        r = panggil(model)
+
+        if r.status_code == 404:
+            pengganti = _model_pengganti(kunci, model)
+
+            if pengganti:
+                model = pengganti
+                r = panggil(model)
+
+    except requests.RequestException as e:
+        raise RuntimeError(
+            "Tidak dapat menghubungi Groq. Periksa koneksi internet."
+        ) from e
+
+    if r.status_code == 401:
+        raise RuntimeError("API key Groq ditolak. Periksa GROQ_API_KEY.")
+
+    if r.status_code == 429:
+        raise RuntimeError("Batas penggunaan Groq tercapai. Coba lagi nanti.")
+
+    if r.status_code != 200:
+        raise RuntimeError(
+            f"Groq mengembalikan error {r.status_code}: {_pesan_error(r)}"
+        )
+
+    try:
+        jawaban = r.json()["choices"][0]["message"]["content"].strip()
+    except (KeyError, IndexError, TypeError, ValueError) as e:
+        raise RuntimeError("Respons Groq tidak dapat dibaca.") from e
+
+    if not jawaban:
+        raise RuntimeError("Groq mengembalikan jawaban kosong.")
+
+    return jawaban

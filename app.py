@@ -11,16 +11,19 @@ Struktur proyek:
 Nama dan NIM diisi manual di bagian "IDENTITAS PEMBUAT" di bawah.
 """
 from html import escape
+from db.database import (
+    ambil_db,
+    simpan_riwayat_eksperimen
+)
 
 import streamlit as st
+
 
 # ============================================================
 # IDENTITAS PEMBUAT  -->  ISI MANUAL DI BAWAH INI
 # ============================================================
 ANGGOTA = [                          # tambah/hapus baris sesuai anggota kelompok (maksimal 3 orang)
     ("Muhammad Reza Rafael", "672023193"),
-    # ("Nama Anggota 2", "NIM Anggota 2"),
-    # ("Nama Anggota 3", "NIM Anggota 3"),
 ]
 MATA_KULIAH = "Kuliah AI"
 DOSEN = "Dr. Suryasatriya Trihandaru, M.Sc.nat"
@@ -143,6 +146,35 @@ if tombol:
         hasil_baru["dataset"] = nama_dataset
         hasil_baru["sumber"] = sumber
         st.session_state["hasil"] = hasil_baru
+        # Siapkan parameter eksperimen
+if jenis == "Clustering":
+    parameter = {
+        "jumlah_cluster": int(k),
+        "standarisasi": bool(standar),
+        "random_state": int(seed)
+    }
+else:
+    parameter = {
+        "test_size": float(test_size),
+        "random_state": int(seed)
+    }
+
+# Simpan riwayat ke MongoDB
+db, err = ambil_db()
+
+if db is not None:
+    try:
+        simpan_riwayat_eksperimen(
+            db,
+            hasil_baru,
+            parameter
+        )
+        st.success("✅ Riwayat eksperimen berhasil disimpan ke MongoDB!")
+
+    except Exception as e:
+        st.warning(f"⚠️ Model berhasil dilatih, tetapi riwayat gagal disimpan: {e}")
+else:
+    st.warning(f"⚠️ Model berhasil dilatih, tetapi MongoDB tidak tersedia: {err}")
 
 hasil = st.session_state.get("hasil")
 

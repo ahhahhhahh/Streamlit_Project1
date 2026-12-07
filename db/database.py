@@ -17,6 +17,8 @@ from ml import FITUR_IRIS
 NAMA_DB = "db_streamlit"  # nama database di MongoDB Atlas
 KOLEKSI_IRIS = "iriss"  # nama koleksi untuk dataset Iris
 KOLEKSI_KOMENTAR = "komentar"
+KOLEKSI_EKSPERIMEN = "riwayat_eksperimen"
+KOLEKSI_CHAT = "riwayat_chat"
 ZONA_WIB = timedelta(hours=7)
 
 
@@ -82,7 +84,74 @@ def tambah_dokumen(db, koleksi, dokumen):
     ambil_data.clear()
 
 
+def update_dokumen(db, koleksi, id_str, data_baru):
+    hasil = db[koleksi].update_one(
+        {"_id": ObjectId(id_str)},
+        {"$set": data_baru}
+    )
+
+    ambil_data.clear()
+
+    return hasil.modified_count > 0
+
 def hapus_dokumen(db, koleksi, id_str):
     """Menghapus satu dokumen berdasarkan _id (string -> ObjectId)."""
     db[koleksi].delete_one({"_id": ObjectId(id_str)})
     ambil_data.clear()
+
+
+
+def simpan_riwayat_eksperimen(db, hasil, parameter):
+    """
+    Menyimpan riwayat eksperimen Machine Learning ke MongoDB.
+    """
+
+    dokumen = {
+        "model": hasil["model"],
+        "jenis": hasil["jenis"],
+        "dataset": hasil.get("dataset", "-"),
+        "sumber": hasil.get("sumber", "-"),
+
+        "parameter": parameter,
+
+        "metrik": {
+            nama: float(nilai)
+            for nama, nilai in hasil["metrics"].items()
+        },
+
+        "waktu_training": float(hasil["waktu"]),
+
+        "timestamp": datetime.now(timezone.utc)
+    }
+
+    db[KOLEKSI_EKSPERIMEN].insert_one(dokumen)
+
+    # Membersihkan cache agar data terbaru langsung terlihat
+    ambil_data.clear()
+
+
+def simpan_pesan_chat(db, conversation_id, role, content):
+    """Menyimpan satu pesan percakapan Groq ke MongoDB."""
+    dokumen = {
+        "conversation_id": conversation_id,
+        "role": role,
+        "content": content,
+        "timestamp": datetime.now(timezone.utc)
+    }
+
+    db[KOLEKSI_CHAT].insert_one(dokumen)
+
+
+def ambil_riwayat_chat(db, conversation_id, batas=100):
+    """Mengambil riwayat percakapan berdasarkan ID sesi."""
+    dokumen = list(
+        db[KOLEKSI_CHAT]
+        .find(
+            {"conversation_id": conversation_id},
+            {"_id": 0, "role": 1, "content": 1}
+        )
+        .sort("timestamp", 1)
+        .limit(batas)
+    )
+
+    return dokumen

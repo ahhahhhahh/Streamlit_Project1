@@ -1,5 +1,6 @@
 """Fungsi tampilan: isi tiap tab Streamlit."""
 import time
+import uuid
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -10,11 +11,12 @@ from sklearn.metrics import confusion_matrix
 # from explanatory_forML import bagian_penjelasan_hasil
 
 from db.database import (
-    NAMA_DB, KOLEKSI_IRIS, KOLEKSI_KOMENTAR,
-    ambil_db, ambil_data, ambil_semua_iris, tambah_dokumen, hapus_dokumen,
+    NAMA_DB, KOLEKSI_IRIS, KOLEKSI_KOMENTAR, KOLEKSI_EKSPERIMEN, KOLEKSI_CHAT,
+    simpan_pesan_chat,ambil_riwayat_chat,
+    ambil_db, ambil_data, ambil_semua_iris, tambah_dokumen, hapus_dokumen, update_dokumen,
     panduan_koneksi, waktu_wib,
 )
-from llm import (BATAS_ANALISIS, LABEL_SENTIMEN, analisis_komentar, kunci_groq, model_groq)
+from llm import (BATAS_ANALISIS, LABEL_SENTIMEN, analisis_komentar, kunci_groq, model_groq, jawab_chat)
 from ml import FITUR_IRIS, SPESIES, retrain_iris
 
 sns.set_theme(style="whitegrid")
@@ -173,6 +175,77 @@ def isi_tab2(hasil):
         ringkas.insert(0, "Jumlah", df["Cluster"].value_counts().sort_index())
         st.dataframe(ringkas)
 
+def tampilkan_riwayat_eksperimen():
+    st.divider()
+
+    st.markdown("### 📚 Riwayat Eksperimen Machine Learning")
+
+    try:
+        total, dok = ambil_data(KOLEKSI_EKSPERIMEN, batas=100)
+
+        st.metric("Total Eksperimen Tersimpan", total)
+
+        if not dok:
+            st.info("Belum ada riwayat eksperimen.")
+            return
+
+        # Membuat tabel ringkasan
+        data = []
+
+        for d in dok:
+            data.append({
+                "Model": d.get("model", "-"),
+                "Jenis": d.get("jenis", "-"),
+                "Dataset": d.get("dataset", "-"),
+                "Sumber": d.get("sumber", "-"),
+                "Metrik": str(d.get("metrik", {})),
+                "Waktu Training (detik)": round(
+                    d.get("waktu_training", 0), 4
+                ),
+                "Waktu Eksperimen": waktu_wib(
+                    d.get("timestamp")
+                )
+            })
+
+        df = pd.DataFrame(data)
+
+        st.dataframe(
+            df,
+            use_container_width=True,
+            hide_index=True
+        )
+
+        # Detail parameter eksperimen
+        st.markdown("#### 🔍 Detail Eksperimen")
+
+        pilihan = {
+            d["_id"]: (
+                f"{d.get('model', '-')} | "
+                f"{d.get('dataset', '-')} | "
+                f"{waktu_wib(d.get('timestamp'))}"
+            )
+            for d in dok
+        }
+
+        id_pilih = st.selectbox(
+            "Pilih eksperimen untuk melihat parameter:",
+            list(pilihan.keys()),
+            format_func=pilihan.get,
+            key="pilih_riwayat_eksperimen"
+        )
+
+        detail = next(
+            d for d in dok if d["_id"] == id_pilih
+        )
+
+        st.markdown("**Parameter eksperimen:**")
+        st.json(detail.get("parameter", {}))
+
+        st.markdown("**Metrik evaluasi:**")
+        st.json(detail.get("metrik", {}))
+
+    except Exception as e:
+        st.error(f"Gagal membaca riwayat eksperimen: {e}")
 
 def isi_tab3():
     st.subheader("🗄️ MongoDB CRUD & Retrain Model")
@@ -216,30 +289,137 @@ def isi_tab3():
         except Exception as e:
             st.error(f"❌ Gagal menyimpan: {e}")
     st.divider()
-
     # --- Tabel data + hapus ---
+    
+    # --- Tabel data MongoDB ---
     st.markdown("### 📋 Data di MongoDB")
+
     if not dok:
         st.info("Belum ada data. Tambahkan lewat form di atas.")
+
     else:
-        df = pd.DataFrame(dok).reindex(columns=["_id"] + FITUR_IRIS + ["species", "timestamp"])
+        df = pd.DataFrame(dok).reindex(
+            columns=["_id"] + FITUR_IRIS + ["species", "timestamp"]
+        )
+
         tabel = df.copy()
         tabel["timestamp"] = tabel["timestamp"].map(waktu_wib)
-        st.dataframe(tabel)
-        if total > len(dok):
-            st.caption(f"Menampilkan {len(dok)} data terbaru dari {total}.")
 
-        label = {r["_id"]: (f"{r['species']} | {r['sepal_length']}, {r['sepal_width']}, "
-                            f"{r['petal_length']}, {r['petal_width']} | {waktu_wib(r['timestamp'])}")
-                 for _, r in df.iterrows()}
-        id_hapus = st.selectbox("🗑️ Pilih data yang akan dihapus", list(label), format_func=label.get)
-        if st.button("Hapus data terpilih"):
+        st.dataframe(
+            tabel,
+            use_container_width=True
+        )
+
+        if total > len(dok):
+            st.caption(
+                f"Menampilkan {len(dok)} data terbaru dari {total}."
+            )
+
+        # Label data untuk pilihan Update dan Delete
+        label = {
+            r["_id"]: (
+                f"{r['species']} | {r['sepal_length']}, "
+                f"{r['sepal_width']}, {r['petal_length']}, "
+                f"{r['petal_width']} | {waktu_wib(r['timestamp'])}"
+            )
+            for _, r in df.iterrows()
+        }
+
+        # --- UPDATE DATA ---
+        st.divider()
+        st.markdown("### ✏️ Update Data Iris")
+
+        id_update = st.selectbox(
+            "Pilih data yang ingin diubah:",
+            list(label.keys()),
+            format_func=label.get,
+            key="pilih_update"
+        )
+
+        data_lama = next(
+            d for d in dok if d["_id"] == id_update
+        )
+
+        with st.form("form_update_iris"):
+            kiri, kanan = st.columns(2)
+
+            sl_baru = kiri.number_input(
+                "Sepal Length (cm)",
+                value=float(data_lama["sepal_length"])
+            )
+
+            sw_baru = kiri.number_input(
+                "Sepal Width (cm)",
+                value=float(data_lama["sepal_width"])
+            )
+
+            pl_baru = kanan.number_input(
+                "Petal Length (cm)",
+                value=float(data_lama["petal_length"])
+            )
+
+            pw_baru = kanan.number_input(
+                "Petal Width (cm)",
+                value=float(data_lama["petal_width"])
+            )
+
+            sp_baru = st.selectbox(
+                "Species",
+                SPESIES,
+                index=SPESIES.index(data_lama["species"])
+            )
+
+            tombol_update = st.form_submit_button(
+                "💾 Simpan Perubahan"
+            )
+
+        if tombol_update:
+            data_baru = {
+                "sepal_length": float(sl_baru),
+                "sepal_width": float(sw_baru),
+                "petal_length": float(pl_baru),
+                "petal_width": float(pw_baru),
+                "species": sp_baru
+            }
+
+            try:
+                berhasil = update_dokumen(
+                    db,
+                    KOLEKSI_IRIS,
+                    id_update,
+                    data_baru
+                )
+
+                if berhasil:
+                    st.success("✅ Data berhasil diperbarui!")
+                else:
+                    st.info("Tidak ada perubahan data.")
+
+                st.rerun()
+
+            except Exception as e:
+                st.error(f"❌ Gagal memperbarui data: {e}")
+
+        # --- DELETE DATA ---
+        st.divider()
+        st.markdown("### 🗑️ Hapus Data Iris")
+
+        id_hapus = st.selectbox(
+            "Pilih data yang akan dihapus:",
+            list(label.keys()),
+            format_func=label.get,
+            key="pilih_hapus"
+        )
+
+        if st.button("🗑️ Hapus Data Terpilih"):
             try:
                 hapus_dokumen(db, KOLEKSI_IRIS, id_hapus)
-                st.toast("🗑️ Data dihapus.")
+                st.toast("🗑️ Data berhasil dihapus.")
                 st.rerun()
+
             except Exception as e:
                 st.error(f"❌ Gagal menghapus: {e}")
+
     st.divider()
 
     # --- Retrain ---
@@ -269,6 +449,7 @@ def isi_tab3():
             sns.barplot(x=rt["pentingnya"].values, y=rt["pentingnya"].index, ax=ax)
             ax.set_xlabel("Tingkat Kepentingan")
             tampil(fig)
+    tampilkan_riwayat_eksperimen()
 
 
 IKON_SENTIMEN = {"positif": "😊", "netral": "😐", "negatif": "😠"}
@@ -327,6 +508,95 @@ def bagian_ai(dok):
                    "anggap sebagai gambaran umum.")
 
 
+
+def bagian_chat_ai(db):
+    """Antarmuka percakapan Groq AI dengan penyimpanan MongoDB."""
+
+    st.divider()
+    st.markdown("### 💬 Diskusikan dengan AI")
+
+    if not kunci_groq():
+        st.warning("GROQ_API_KEY belum diatur di secrets.")
+        return
+
+    # Membuat ID percakapan untuk sesi pengguna
+    if "chat_id" not in st.session_state:
+        st.session_state["chat_id"] = str(uuid.uuid4())
+
+    if "chat_messages" not in st.session_state:
+        st.session_state["chat_messages"] = ambil_riwayat_chat(
+            db,
+            st.session_state["chat_id"]
+        )
+
+    # Tombol percakapan baru
+    if st.button("🆕 Mulai Percakapan Baru", key="chat_baru"):
+        st.session_state["chat_id"] = str(uuid.uuid4())
+        st.session_state["chat_messages"] = []
+        st.rerun()
+
+    st.caption(
+        "Tanyakan sesuatu tentang Machine Learning, "
+        "hasil eksperimen, atau topik lainnya."
+    )
+
+    # Tampilkan percakapan sebelumnya
+    for pesan in st.session_state["chat_messages"]:
+        with st.chat_message(pesan["role"]):
+            st.markdown(pesan["content"])
+
+    # Input pesan pengguna
+    pertanyaan = st.chat_input(
+        "Tulis pertanyaan untuk AI..."
+    )
+
+    if pertanyaan:
+        pesan_user = {
+            "role": "user",
+            "content": pertanyaan
+        }
+
+        # Simpan pesan pengguna ke session state dan MongoDB
+        st.session_state["chat_messages"].append(pesan_user)
+
+        simpan_pesan_chat(
+            db,
+            st.session_state["chat_id"],
+            "user",
+            pertanyaan
+        )
+
+        with st.chat_message("user"):
+            st.markdown(pertanyaan)
+
+        try:
+            with st.chat_message("assistant"):
+                with st.spinner("🤖 AI sedang berpikir..."):
+                    jawaban = jawab_chat(
+                        st.session_state["chat_messages"]
+                    )
+
+                st.markdown(jawaban)
+
+            pesan_ai = {
+                "role": "assistant",
+                "content": jawaban
+            }
+
+            # Simpan jawaban AI
+            st.session_state["chat_messages"].append(pesan_ai)
+
+            simpan_pesan_chat(
+                db,
+                st.session_state["chat_id"],
+                "assistant",
+                jawaban
+            )
+
+        except Exception as e:
+            st.error(f"❌ Chat AI gagal: {e}")
+
+
 def isi_tab4():
     st.subheader("💬 Komentar Publik")
     db, err = ambil_db()
@@ -377,3 +647,4 @@ def isi_tab4():
                     st.text(d.get("komentar", ""))
 
     bagian_ai(dok)
+    bagian_chat_ai(db)
